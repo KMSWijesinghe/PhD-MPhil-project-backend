@@ -34,7 +34,7 @@ const salt = 10;
 
 app.use(express.json());
 app.use(cors({
-     origin:["http://localhost:3000"],
+     origin:["http://172.18.2.39:3000"],
      methods:["POST","GET"],
      credentials:true
 }));
@@ -43,10 +43,10 @@ app.use(cookieParser());
 
 // MySQL connection
 const db = mysql.createConnection({
-    host: 'localhost',
-    user: 'root',
-    password: 'Changumi@213',
-    database: 'phd_db'
+    host: 'mysql-db',
+    user: 'sameera',
+    password: 'abcd@1234',
+    database: 'phddb'
 });
 
 const verifyUser = (req,res,next)=>{
