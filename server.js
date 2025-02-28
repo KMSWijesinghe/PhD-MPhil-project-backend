@@ -228,8 +228,34 @@ app.post('/SuperRegister', (req, res) => {
   });
 });
 
+// New route for login (StudentLogin)
+app.post('/LoginAdmin', (req, res) => {
+  const sql =  "SELECT * FROM superregister WHERE email = ?"
+
+
+  db.query(sql, [req.body.email], (err, data) => {
+      if (err) return res.json({ Error: "Login Error in Server" });
+      if (data.length > 0) {
+          bcrypt.compare(req.body.password.toString(), data[0].password, (err, response) => {
+              if (err) return res.json({ Error: "Password compare error" });
+              if (response) {
+                  const email=data[0].email;
+                  const name = data[0].name;
+                  const token = jwt.sign({name,email},"jwt-secret-key",{expiresIn:'1d'});
+                  res.cookie('token',token)
+                  return res.json({ Status: "Success" });
+              } else {
+                  return res.json({ Status: "Password not matched" });
+              }
+          });
+      } else {
+          return res.json({ Status: "No Email Existed" });
+      }
+  });
+}); 
+
 // New route for login (SuperLogin)
-app.post('/Login', (req, res) => {
+{/* app.post('/Login', (req, res) => {
   const sql = "SELECT * FROM superregister WHERE email = ?"
 
   db.query(sql, [req.body.email], (err, data) => {
@@ -264,7 +290,7 @@ app.post('/Login', (req, res) => {
       }
   });
 });
-
+*/}
 
 
 // Route to fetch review report based on student email
