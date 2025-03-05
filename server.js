@@ -74,7 +74,7 @@ app.get('/RegistrationProcess',verifyUser,(req, res)=>{
 })
 
 app.get('/SupervisorHome',verifyUser,(req, res)=>{
-    return res.json({Status: "Success",name: req.name });
+    return res.json({Status: "Success",name: req.name, authToken: authToken });
 
 
 })
