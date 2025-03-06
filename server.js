@@ -49,6 +49,14 @@ const db = mysql.createConnection({
     database: 'phddb'
 });
 
+app.use(cookieParser());
+app.use(session({
+    secret: 'Changumitsw_213',
+    resave: false,
+    saveUninitialized: true,
+    cookie: { secure: false }
+}));
+
 const verifyUser = (req,res,next)=>{
     const token = req.cookies.token;
     if(!token){
@@ -73,11 +81,16 @@ app.get('/RegistrationProcess',verifyUser,(req, res)=>{
 
 })
 
-app.get('/SupervisorHome',verifyUser,(req, res)=>{
-    return res.json({Status: "Success",name: req.name, authToken: authToken });
+// Supervisor Home Route - Generate a new JWT token and return it
+app.get('/SupervisorHome', verifyUser, (req, res) => {
+  const authToken = jwt.sign({ name: req.name, email: req.email }, "jwt-secret-key", { expiresIn: '1h' });
 
-
-})
+  return res.json({
+      Status: "Success",
+      name: req.name,
+      authToken: authToken
+  });
+});
 
 //prporsal upload authentication function
 app.get('/File_Upload',verifyUser,(req, res)=>{
@@ -241,7 +254,7 @@ app.post('/LoginAdmin', (req, res) => {
               if (response) {
                   const email=data[0].email;
                   const name = data[0].name;
-                  const token = jwt.sign({name,email},"jwt-secret-key",{expiresIn:'1d'});
+                  const token = jwt.sign({name,email},"jwt-secret-key",{expiresIn:'1h'});
                   res.cookie('token',token)
                   return res.json({ Status: "Success" });
               } else {
@@ -393,13 +406,7 @@ app.post('/LoginStudent', (req, res) => {
 }); 
 
 
-app.use(cookieParser());
-app.use(session({
-    secret: 'Changumitsw_213',
-    resave: false,
-    saveUninitialized: true,
-    cookie: { secure: false }
-}));
+
 
 
 // Middleware
