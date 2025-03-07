@@ -1386,8 +1386,8 @@ app.post('/submit-evaluation', (req, res) => {
       }
 
    
-      const reportUrl = `http://localhost:3000/evaluation-report/${reportId}`;
-      const reportUrlstudent = `http://localhost:3000/evaluation-report-student/${reportId}`;
+      const reportUrl = `http://172.18.2.39:3000/evaluation-report/${reportId}`;
+      const reportUrlstudent = `http://172.18.2.39:3000/evaluation-report-student/${reportId}`;
 
       const updateStatusSQL = `
       UPDATE proposal_reviews 
