@@ -184,8 +184,8 @@ app.post('/RegisterStudentComp', (req, res) => {
             port: 587,
             srcure: false,
             auth: {
-                user: 'wijesinghetsw@gmail.com', // Replace with your email
-                pass: 'nkwpdzcyzqndtvrm' // Replace with your email password or app password
+                user: 'bosmedicine@gmail.com', // Replace with your email
+                pass: 'agjvqzwhuawtzcnp' // Replace with your email password or app password
             }
         });
 
@@ -195,8 +195,8 @@ app.post('/RegisterStudentComp', (req, res) => {
 
 
         const mailOptions = {
-            from: 'wijesinghetsw@gmail.com', // Sender's email address
-            to: 'kmswi241@kln.ac.lk', // Replace with the recipient's email
+            from: 'bosmedicine@gmail.com', // Sender's email address
+            to: 'bosmedicine@gmail.com', // Replace with the recipient's email
             subject: 'New Student Registration',
             text: `A new student has registered:\n
             Name: ${req.body.name}
@@ -278,7 +278,7 @@ app.post('/LoginAdmin', (req, res) => {
               if (err) return res.json({ Error: "Password compare error" });
               if (response) {
                   const name = data[0].name;
-                  const isAdmin = data[0].email === 'wijesinghetsw@gmail.com'; // Replace with your admin email
+                  const isAdmin = data[0].email === 'bosmedicine@gmail.com'; // Replace with your admin email
                   
                   const token = jwt.sign(
                       { 
@@ -463,10 +463,10 @@ const __dirname = dirname(__filename);
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_MIME_TYPES = ['application/pdf'];
 
-const DRIVE_FOLDER_ID = '14T_4y6ZZCUpt7_ZnIfIIwRQ0reUJ0ox-';// proposal folder ID
-const DRIVE_FOLDER_ID_REVIEW = '1nuHBoyeWUI-4D7bJTObig--0Q41k1NYG'; // reviews folder ID
-const DRIVE_FOLDER_ID_CORRECTED = '1s9FAOCI_Ajgd3j8vOZLXT-NUGMdOe3Br'; // corrected proposal folder ID
-const DRIVE_FOLDER_ID_APPROVED = '183np6S618WJFPb3rFBfJ8qVD60MCmmQb'; // review report folder ID
+const DRIVE_FOLDER_ID = '1LKD9yU9f-TVx14WepJ9UDe-7fVz2qcbX';// proposal folder ID
+const DRIVE_FOLDER_ID_REVIEW = '1b3nD52_wVy7NGXsvDCVKYVh838FLJR0J'; // reviews folder ID
+const DRIVE_FOLDER_ID_CORRECTED = '1SDZuib1prl_J2LJLuy5YOK0KYOTMs1uG'; // corrected proposal folder ID
+const DRIVE_FOLDER_ID_APPROVED = '1xFTjpfwtmZYchFJs939qLf79Skbgpe_p'; // review report folder ID
 
 // Configure temp directory
 const tempDir = join(__dirname, 'temp');
@@ -1165,14 +1165,14 @@ app.post('/send-proposal', async (req, res) => {
           port: 587,
           secure: false,
           auth: {
-              user: 'wijesinghetsw@gmail.com', // Replace with your email
-              pass: 'nkwpdzcyzqndtvrm' // Replace with your app password
+               user: 'bosmedicine@gmail.com', // Replace with your email
+                pass: 'agjvqzwhuawtzcnp' // Replace with your email password or app password
           }
       });
 
       // Email content
       const mailOptions = {
-          from: 'wijesinghetsw@gmail.com',
+          from: 'bosmedicine@gmail.com',
           to: reviewerEmail,
           subject: 'New Proposal for Review',
           text: `
@@ -1248,14 +1248,14 @@ app.post('/send-corrected-proposal', async (req, res) => {
           port: 587,
           secure: false,
           auth: {
-              user: 'wijesinghetsw@gmail.com', // Replace with your email
-              pass: 'nkwpdzcyzqndtvrm' // Replace with your app password
+              user: 'bosmedicine@gmail.com', // Replace with your email
+              pass: 'agjvqzwhuawtzcnp' // Replace with your app password
           }
       });
 
       // Email content
       const mailOptions = {
-          from: 'wijesinghetsw@gmail.com',
+          from: 'bosmedicine@gmail.com',
           to: reviewerEmail,
           subject: 'The Corrected Proposal for Review',
           text: `
@@ -1320,15 +1320,15 @@ PhD Administration Team
       port: 587,
       srcure: false,
       auth: {
-          user: 'wijesinghetsw@gmail.com', // Replace with your email
-          pass: 'nkwpdzcyzqndtvrm' // Replace with your email password or app password
+        user: 'bosmedicine@gmail.com', // Replace with your email
+        pass: 'agjvqzwhuawtzcnp' // Replace with your email password or app password
       }
   });
 
   // Function to send emails
 async function sendEmail(to, subject, text, html) {
 const mailOptions = {
-from: 'wijesinghetsw@gmail.com', // Your email address
+from: 'bosmedicine@gmail.com', // Your email address
 to,
 subject,
 text,
@@ -1408,7 +1408,7 @@ app.post('/submit-evaluation', (req, res) => {
       try {
         const studentEmail = req.body.studentEmail;
         const reviewerEmail = req.body.reviewerEmail;
-        const adminEmail = 'wijesinghetsw@gmail.com';
+        const adminEmail = 'bosmedicine@gmail.com';
 
         await Promise.all([
           sendEmail(studentEmail, 'Your Evaluation Report',
@@ -1545,8 +1545,8 @@ const sendReminderEmails = async () => {
               port: 587,
               secure: false,
               auth: {
-                  user: 'wijesinghetsw@gmail.com', // Your email
-                  pass: 'nkwpdzcyzqndtvrm' // Your app password (ensure it's secure!)
+                  user: 'bosmedicine@gmail.com', // Your email
+                  pass: 'agjvqzwhuawtzcnp' // Your app password (ensure it's secure!)
               }
           });
 
@@ -1555,7 +1555,7 @@ const sendReminderEmails = async () => {
               const { reviewer_email, student_email, proposal_link, evaluation_form_link } = row;
 
               const mailOptions = {
-                  from: 'wijesinghetsw@gmail.com',
+                  from: 'bosmedicine@gmail.com',
                   to: reviewer_email,
                   subject: 'Reminder: Pending Proposal Review',
                   text: `
