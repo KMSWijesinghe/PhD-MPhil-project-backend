@@ -145,92 +145,6 @@ app.post('/registration', (req, res) => {
 
 
 
-app.post('/RegisterStudentComp', (req, res) => {
-  const sql = "INSERT INTO studentregister (name,email,title,address,telNo, field, password) VALUES (?)";
-
-  bcrypt.hash(req.body.password, salt, (err, hash) => {
-    if (err) return res.json({ Error: "Error hashing password" });
-
-    const values = [
-
-      req.body.name,
-      req.body.email,
-      req.body.tittle,
-      req.body.address,
-      req.body.telNo,
-      req.body.field,
-      hash
-    ];
-
-    db.query(sql, [values], (err, result) => {
-      if (err) {
-        console.error("Error inserting data into database:", err);
-        return res.json({ Error: "Error inserting data into database" });
-      }
-
-
-      // Insert a new news entry
-      const newsSql = "INSERT INTO news (type, message, timestamp) VALUES (?, ?, ?)";
-      const newsValues = [
-        'Registration',
-        `New student registered Name : ${req.body.name},Supervisor: ${req.body.supName}`,
-        new Date()
-      ];
-
-      db.query(newsSql, newsValues, (newsErr) => {
-        if (newsErr) {
-          console.error("Error adding news entry:", newsErr);
-        } else {
-          console.log("News entry added successfully");
-        }
-      });
-
-
-      // Email sending logic
-      const transporter = nodemailer.createTransport({
-        service: 'gmail', // Or your preferred email service
-        host: "smtp.gmail.com",
-        port: 587,
-        secure: false,
-        auth: {
-          user: 'bosmedicine@gmail.com', // Replace with your email
-          pass: 'odnnjfkptgtacubi' // Replace with your email password or app password
-        },
-        tls: {
-          rejectUnauthorized: false, // helps in some dev environments
-        },
-      });
-
-      // ✅ Verify once at startup
-      transporter.verify((err, success) => {
-        if (err) console.error("❌ SMTP verify failed:", err);
-        else console.log("✅ SMTP ready:", success);
-      });
-
-
-      const mailOptions = {
-        from: 'bosmedicine@gmail.com', // Sender's email address
-        to: 'bosmedicine@gmail.com', // Replace with the recipient's email
-        subject: 'New Student Registration',
-        text: `A new student has registered:\n
-            Name: ${req.body.name}
-            Email: ${req.body.email}
-            Telephone: ${req.body.telNo}
-            Supervisor: ${req.body.supName}
-            Field: ${req.body.field}`
-      };
-
-      transporter.sendMail(mailOptions, (error, info) => {
-        if (error) {
-          console.error("Error sending email:", error);
-          return res.json({ Error: "Error sending email notification" });
-        }
-        console.log("Email sent: " + info.response);
-        return res.json({ Status: "Registration Success and Email Sent" });
-      });
-    });
-  });
-});
 
 // Route for registration (StudentRegister)
 app.post('/SuperRegister', (req, res) => {
@@ -614,7 +528,148 @@ async function uploadFileToDriveFolder(filePath, originalFilename, mimeType, fol
 }
 // Review upload function
 
+async function uploadApplicationFormToDrive(filePath, originalFilename, mimeType) {
+  const fileMetadata = {
+    name: originalFilename,
+    parents: [DRIVE_FOLDER_ID_APPLICATION_FORM]
+  };
 
+  const media = {
+    mimeType,
+    body: fs.createReadStream(filePath)
+  };
+
+  try {
+    const response = await drive.files.create({
+      requestBody: fileMetadata,
+      media,
+      fields: 'id, webViewLink'
+    });
+
+    if (!response?.data) throw new Error('Invalid response from Google Drive');
+
+    await drive.permissions.create({
+      fileId: response.data.id,
+      requestBody: { role: 'reader', type: 'anyone' }
+    });
+
+    return response.data;
+  } catch (error) {
+    console.error('Drive upload error:', error);
+    throw new Error(`Drive upload failed: ${error.message}`);
+  }
+}
+
+
+app.post('/RegisterStudentComp', upload.single('application_form'), async (req, res) => {
+  let filePath = null;
+
+  try {
+    // 1) Validate file exists
+    if (!req.file) {
+      return res.status(400).json({ Error: "Application Form file is required" });
+    }
+
+    filePath = req.file.path;
+
+    // 2) Upload to Google Drive
+    const driveFile = await uploadApplicationFormToDrive(
+      filePath,
+      req.file.originalname,
+      req.file.mimetype
+    );
+
+    // 3) Insert student into DB (now includes fgs_application_form)
+    const sql = `
+      INSERT INTO studentregister
+      (name, email, title, address, telNo, field, password, fgs_application_form)
+      VALUES (?)
+    `;
+
+    bcrypt.hash(req.body.password, salt, (err, hash) => {
+      if (err) return res.json({ Error: "Error hashing password" });
+
+      const values = [
+        req.body.name,
+        req.body.email,
+        req.body.tittle,   // you use "tittle" in frontend
+        req.body.address,
+        req.body.telNo,
+        req.body.field,
+        hash,
+        driveFile.webViewLink
+      ];
+
+      db.query(sql, [values], (err, result) => {
+        if (err) {
+          console.error("Error inserting data into database:", err);
+          return res.json({ Error: "Error inserting data into database" });
+        }
+
+        // Insert a new news entry
+        const newsSql = "INSERT INTO news (type, message, timestamp) VALUES (?, ?, ?)";
+        const newsValues = [
+          'Registration',
+          `New student registered Name : ${req.body.name},Supervisor: ${req.body.supName}`,
+          new Date()
+        ];
+
+        db.query(newsSql, newsValues, (newsErr) => {
+          if (newsErr) console.error("Error adding news entry:", newsErr);
+          else console.log("News entry added successfully");
+        });
+
+        // Email sending logic (UNCHANGED)
+        const transporter = nodemailer.createTransport({
+          service: 'gmail',
+          host: "smtp.gmail.com",
+          port: 587,
+          secure: false,
+          auth: {
+            user: 'bosmedicine@gmail.com',
+            pass: 'odnnjfkptgtacubi'
+          },
+          tls: { rejectUnauthorized: false },
+        });
+
+        transporter.verify((err, success) => {
+          if (err) console.error("❌ SMTP verify failed:", err);
+          else console.log("✅ SMTP ready:", success);
+        });
+
+        const mailOptions = {
+          from: 'bosmedicine@gmail.com',
+          to: 'bosmedicine@gmail.com',
+          subject: 'New Student Registration',
+          text: `A new student has registered:\n
+Name: ${req.body.name}
+Email: ${req.body.email}
+Telephone: ${req.body.telNo}
+Field: ${req.body.field}
+Application Form Link: ${driveFile.webViewLink}`
+        };
+
+        transporter.sendMail(mailOptions, (error, info) => {
+          if (error) {
+            console.error("Error sending email:", error);
+            return res.json({ Error: "Error sending email notification" });
+          }
+          console.log("Email sent: " + info.response);
+          return res.json({
+            Status: "Registration Success and Email Sent",
+            ApplicationFormLink: driveFile.webViewLink
+          });
+        });
+      });
+    });
+
+  } catch (error) {
+    console.error("RegisterStudentComp upload error:", error);
+    return res.status(500).json({ Error: error.message || "Server error" });
+  } finally {
+    if (filePath) cleanupTempFile(filePath);
+  }
+});
 
 
 app.post('/upload-reviewed-proposal', upload.single('file'), async (req, res) => {
