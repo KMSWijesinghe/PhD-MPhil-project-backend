@@ -451,47 +451,8 @@ const cleanupTempFile = (filePath) => {
 };
 
 // Drive upload function
-async function uploadToDrive(filePath, originalFilename) {
-  const fileMetadata = {
-    name: originalFilename,
-    parents: [DRIVE_FOLDER_ID] // Make sure this ID is correct
-  };
-
-
-
-  const media = {
-    mimeType: req.file.mimetype,
-    body: fs.createReadStream(filePath)
-  };
-
-  try {
-    const response = await drive.files.create({
-      requestBody: fileMetadata,  // Changed from resource to requestBody
-      media: media,
-      fields: 'id, webViewLink'
-    });
-
-
-
-    // Check if response exists and has data
-    if (!response || !response.data) {
-      throw new Error('Invalid response from Google Drive');
-    }
-
-    // Set file permissions to anyone with the link can view
-    await drive.permissions.create({
-      fileId: response.data.id,
-      requestBody: {
-        role: 'reader',
-        type: 'anyone'
-      }
-    });
-
-    return response.data;
-  } catch (error) {
-    console.error('Drive upload error:', error);
-    throw new Error(`Drive upload failed: ${error.message}`);
-  }
+async function uploadToDrive(filePath, originalFilename, mimeType) {
+  return uploadFileToDriveFolder(filePath, originalFilename, mimeType, DRIVE_FOLDER_ID);
 }
 
 // Drive upload function
@@ -1399,7 +1360,7 @@ app.delete('/api/reviewers/:id', (req, res) => {
 // Route to get student details by name 
 app.get('/students/id/:studentId', (req, res) => {
   const studentId = req.params.studentId;
-  const query = 'SELECT s.student_id AS studentId,s.name AS studentName,s.telNo AS tel,s.email AS studentEmail, p.drive_view_link AS proposalLink,p.drive_file_id AS proposalId, p.file_name AS proposalTitle, pr.feedback_link AS reviewReportA, cu.* FROM studentregister s LEFT JOIN proposal_upload p ON s.email= p.user_email LEFT JOIN corrected_upload cu ON s.email = cu.user_email LEFT JOIN review_document rd ON s.email = rd.stdMail LEFT JOIN proposal_reviews pr ON s.email = pr.student_email WHERE s.student_id = ?';
+  const query = 'SELECT s.student_id AS studentId,s.name AS studentName,s.telNo AS tel,s.email AS studentEmail,s.fgs_application_form AS applicationFormLink, p.drive_view_link AS proposalLink,p.drive_file_id AS proposalId, p.file_name AS proposalTitle, pr.feedback_link AS reviewReportA, cu.* FROM studentregister s LEFT JOIN proposal_upload p ON s.email= p.user_email LEFT JOIN corrected_upload cu ON s.email = cu.user_email LEFT JOIN review_document rd ON s.email = rd.stdMail LEFT JOIN proposal_reviews pr ON s.email = pr.student_email WHERE s.student_id = ?';
 
   db.query(query, [studentId], (err, results) => {
     if (err) {
