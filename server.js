@@ -590,7 +590,9 @@ app.post('/RegisterStudentComp', upload.single('application_form'), async (req, 
             user: 'bosmedicine@gmail.com',
             pass: 'odnnjfkptgtacubi'
           },
-          tls: { rejectUnauthorized: false },
+          tls: {
+            minVersion: "TLSv1.2",
+          },
         });
 
         transporter.verify((err, success) => {
@@ -638,8 +640,6 @@ app.post('/upload-reviewed-proposal', upload.single('file'), async (req, res) =>
 
   try {
     if (!req.file) throw new Error('No file uploaded');
-    if (!req.body.studentEmail) throw new Error('studentEmail is required');
-    if (!req.body.reviewerEmail) throw new Error('reviewerEmail is required');
 
     filePath = req.file.path;
 
@@ -650,57 +650,20 @@ app.post('/upload-reviewed-proposal', upload.single('file'), async (req, res) =>
       DRIVE_FOLDER_ID_REVIEWED_PROPOSAL
     );
 
-    // IMPORTANT:
-    // Choose the correct WHERE clause based on how your evaluation table is keyed.
-    // Common pattern: unique per (studentEmail, reviewerEmail).
-    const updateQuery = `
-      UPDATE evaluations
-      SET reviewed_proposal = ?
-      WHERE student_email = ? AND reviewer_email = ?
-    `;
-
-    db.query(
-      updateQuery,
-      [driveFile.webViewLink, req.body.studentEmail, req.body.reviewerEmail],
-      (err, result) => {
-        if (err) {
-          console.error("DB update error:", err);
-          return res.status(500).json({
-            Status: "Error",
-            Message: err.sqlMessage || err.message || "Failed to update evaluation table",
-            Code: err.code,
-            Sql: err.sql
-          });
-        }
-
-        // If row not found, you can decide to INSERT instead or return a helpful error.
-        if (result.affectedRows === 0) {
-          return res.status(404).json({
-            Status: "Error",
-            Message: "No evaluation row found to update. Submit evaluation first or adjust update logic."
-          });
-        }
-
-        return res.json({
-          Status: "Success",
-          Message: "Reviewed proposal uploaded and link saved",
-          DriveLink: driveFile.webViewLink
-        });
-      }
-    );
+    return res.json({
+      Status: "Success",
+      Message: "Reviewed proposal uploaded",
+      DriveLink: driveFile.webViewLink
+    });
 
   } catch (error) {
     console.error('Reviewed proposal upload error:', error);
-
-    if (error.code === 'LIMIT_FILE_SIZE') {
-      return res.status(400).json({ Status: "Error", Message: "File size exceeds 10MB limit" });
-    }
-
     return res.status(500).json({ Status: "Error", Message: error.message || "Upload failed" });
   } finally {
     if (filePath) cleanupTempFile(filePath);
   }
 });
+
 
 
 
@@ -1406,36 +1369,81 @@ app.get("/api/reviewers", (req, res) => {
   });
 });
 
-
-// New endpoint to send proposal to reviewer
 app.post('/send-proposal', async (req, res) => {
   try {
-    const { reviewerEmail, studentName, studentEmail, proposalLink, evaluationFormLink } = req.body;
+    const { reviewerEmails, studentName, studentEmail, proposalLink, evaluationFormLink } = req.body;
+    const normalizedReviewerEmails = Array.isArray(reviewerEmails)
+      ? reviewerEmails
+        .map((email) => String(email || "").trim().toLowerCase())
+        .filter(Boolean)
+      : [];
 
-    if (!reviewerEmail || !studentName || !studentEmail || !proposalLink) {
-      return res.status(400).json({
-        error: 'Missing required fields'
-      });
+    console.log("reviewerEmails:", normalizedReviewerEmails);
+
+    if (
+      normalizedReviewerEmails.length !== 2 ||
+      !studentName || !studentEmail || !proposalLink || !evaluationFormLink
+    ) {
+      return res.status(400).json({ error: 'Missing required fields (need 2 reviewerEmails)' });
     }
 
-    // Create email transporter (reusing your existing configuration)
+    if (new Set(normalizedReviewerEmails).size !== 2) {
+      return res.status(400).json({ error: 'Please select two different reviewers' });
+    }
+
+    const insertAssignmentSql = `
+      INSERT INTO proposal_reviews
+      (reviewer_email, student_email, proposal_link, assignment_date, status)
+      VALUES
+      (?, ?, ?, NOW(), 'PENDING'),
+      (?, ?, ?, NOW(), 'PENDING')
+    `;
+
+    const insertValues = [
+      normalizedReviewerEmails[0],
+      studentEmail,
+      proposalLink,
+      normalizedReviewerEmails[1],
+      studentEmail,
+      proposalLink
+    ];
+
+    const insertResult = await new Promise((resolve, reject) => {
+      db.query(insertAssignmentSql, insertValues, (err, result) => {
+        if (err) {
+          console.error('Error saving reviewer assignments:', err);
+          reject(err);
+          return;
+        }
+
+        resolve(result);
+      });
+    });
+
+    const insertedAssignments = normalizedReviewerEmails.map((email, index) => ({
+      reviewerEmail: email,
+      reviewId: Number(index) === 0 ? Number(insertResult.insertId) : Number(insertResult.insertId) + 1,
+    }));
+
+    const normalizedFormBaseUrl = String(evaluationFormLink).split('?')[0];
+
     const transporter = nodemailer.createTransport({
       service: 'gmail',
-      host: "smtp.gmail.com",
-      port: 587,
-      secure: false,
       auth: {
-        user: 'bosmedicine@gmail.com', // Replace with your email
-        pass: 'odnnjfkptgtacubi' // Replace with your email password or app password
+        user: 'bosmedicine@gmail.com',
+        pass: 'odnnjfkptgtacubi'
       }
     });
 
-    // Email content
-    const mailOptions = {
-      from: 'bosmedicine@gmail.com',
-      to: reviewerEmail,
-      subject: 'New Proposal for Review',
-      text: `
+    console.log("mail user:", transporter.options.auth.user);
+
+    await Promise.all(
+      insertedAssignments.map(({ reviewerEmail, reviewId }) =>
+        transporter.sendMail({
+          from: '"PhD Administration Team" <bosmedicine@gmail.com>',
+          to: reviewerEmail,
+          subject: 'New Proposal for Review',
+          text: `
 Dear Reviewer,
 
 You have been assigned to review a new PhD proposal.
@@ -1448,46 +1456,60 @@ You can access the proposal using the following link:
 ${proposalLink}
 
 Please review the proposal and provide your feedback using the following link:
-${evaluationFormLink}
+${normalizedFormBaseUrl}?reviewId=${reviewId}
 
 Best regards,
 PhD Administration Team
-          `
-    };
+      `
+        })
+      )
+    );
 
-    // Send email
-    await transporter.sendMail(mailOptions);
-
-    // Update database to track the assignment
-    const sql = `
-          INSERT INTO proposal_reviews 
-          (reviewer_email, student_email, proposal_link, assignment_date, status) 
-          VALUES (?, ?, ?, NOW(), 'PENDING')
-      `;
-
-    db.query(sql, [reviewerEmail, studentEmail, proposalLink], (err, result) => {
-      if (err) {
-        console.error('Error updating database:', err);
-        return res.status(500).json({
-          error: 'Failed to update database',
-          details: err.message
-        });
-      }
-
-      res.json({
-        status: 'Success',
-        message: 'Proposal sent to reviewer successfully'
-      });
+    res.json({
+      status: 'Success',
+      message: 'Proposal sent to two reviewers successfully'
     });
 
   } catch (error) {
-    console.error('Error sending proposal:', error);
+    console.error('Error sending proposal FULL:', error);
     res.status(500).json({
       error: 'Failed to send proposal',
-      details: error.message
+      details: error?.sqlMessage || error?.message || error,
     });
   }
 });
+
+app.get('/proposal-review/:reviewId', (req, res) => {
+  const reviewId = Number(req.params.reviewId);
+
+  if (!Number.isInteger(reviewId) || reviewId <= 0) {
+    return res.status(400).json({ error: 'Invalid review ID' });
+  }
+
+  const sql = `
+    SELECT review_id, reviewer_email, student_email, proposal_link, status
+    FROM proposal_reviews
+    WHERE review_id = ?
+    LIMIT 1
+  `;
+
+  db.query(sql, [reviewId], (err, results) => {
+    if (err) {
+      console.error('Error fetching proposal review:', err);
+      return res.status(500).json({
+        error: 'Failed to fetch proposal review',
+        details: err.message
+      });
+    }
+
+    if (results.length === 0) {
+      return res.status(404).json({ error: 'Proposal review not found' });
+    }
+
+    return res.json(results[0]);
+  });
+});
+
 
 
 // New endpoint to send corrected proposal to reviewer
@@ -1515,7 +1537,7 @@ app.post('/send-corrected-proposal', async (req, res) => {
 
     // Email content
     const mailOptions = {
-      from: 'bosmedicine@gmail.com',
+      from: '"PhD Administration Team" bosmedicine@gmail.com',
       to: reviewerEmail,
       subject: 'The Corrected Proposal for Review',
       text: `
@@ -1588,7 +1610,7 @@ const transporter = nodemailer.createTransport({
 // Function to send emails
 async function sendEmail(to, subject, text, html) {
   const mailOptions = {
-    from: 'bosmedicine@gmail.com', // Your email address
+    from: '"PhD Administration Team" bosmedicine@gmail.com', // Your email address
     to,
     subject,
     text,
@@ -1605,14 +1627,15 @@ app.post('/submit-evaluation', (req, res) => {
 
   try {
     const reportId = uuidv4();
+    const reviewId = Number(req.body.reviewId);
     const sql = `
       INSERT INTO evaluations (
         reportId, student_email, reviewer_email, candidate_name, degree_request,
         title, title_comments, justification_comments, literature_review_comments, 
-        methodology_comments, contribution_comments, formatting_comments, total_score, 
+        methodology_comments, contribution_comments, formatting_comments, total_score, reviewed_proposal, 
         recommend_without_revision, recommend, reject, revision_comments, rejection_reasons, 
         reviewer_name, reviewer_address, review_date, additional_comments
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
     const values = [
       reportId,
@@ -1628,6 +1651,7 @@ app.post('/submit-evaluation', (req, res) => {
       req.body.contributionComments,
       req.body.formattingComments,
       req.body.totalScore,
+      req.body.reviewed_proposal || null,
       req.body.recommendWithoutRevision || null,
       req.body.recommend || null,
       req.body.reject || null,
@@ -1639,10 +1663,18 @@ app.post('/submit-evaluation', (req, res) => {
       req.body.additionalComments,
     ];
 
+    console.log("PLACEHOLDERS:", (sql.match(/\?/g) || []).length);
+    console.log("VALUES LEN:", values.length);
+
     db.query(sql, values, async (err, result) => {
       if (err) {
-        console.error('Error inserting evaluation data:', err);
-        return res.status(500).json({ Error: 'Error saving evaluation data to the database.' });
+        console.error("SUBMIT EVAL DB ERROR:", err);
+        return res.status(500).json({
+          Status: "Error",
+          Code: err.code,
+          Message: err.sqlMessage || err.message,
+          Sql: err.sql
+        });
       }
 
 
@@ -1652,9 +1684,21 @@ app.post('/submit-evaluation', (req, res) => {
       const updateStatusSQL = `
       UPDATE proposal_reviews 
       SET status = 'COMPLETED', feedback_date = NOW(), feedback_link = ? , feedback_link_student = ?
+      WHERE review_id = ?`;
+
+      const updateStatusParams = Number.isInteger(reviewId) && reviewId > 0
+        ? [reportUrl, reportUrlstudent, reviewId]
+        : [reportUrl, reportUrlstudent, req.body.studentEmail, req.body.reviewerEmail];
+
+      const fallbackUpdateStatusSQL = `
+      UPDATE proposal_reviews 
+      SET status = 'COMPLETED', feedback_date = NOW(), feedback_link = ? , feedback_link_student = ?
       WHERE student_email = ? AND reviewer_email = ?`;
 
-      db.query(updateStatusSQL, [reportUrl, reportUrlstudent, req.body.studentEmail, req.body.reviewerEmail], (updateErr, updateResult) => {
+      db.query(
+        Number.isInteger(reviewId) && reviewId > 0 ? updateStatusSQL : fallbackUpdateStatusSQL,
+        updateStatusParams,
+        (updateErr, updateResult) => {
         if (updateErr) {
           console.error('Error updating proposal_reviews status:', updateErr);
           return res.status(500).json({ Error: 'Evaluation saved, but error updating review status.' });
@@ -1781,7 +1825,7 @@ const sendReminderEmails = async () => {
 
     // Query to find pending proposals that are older than 3 weeks
     const sql = `
-          SELECT reviewer_email, student_email, proposal_link, evaluation_form_link 
+          SELECT review_id, reviewer_email, student_email, proposal_link
           FROM proposal_reviews 
           WHERE status = 'PENDING' 
           AND assignment_date <= NOW() - INTERVAL 21 DAY
@@ -1807,12 +1851,17 @@ const sendReminderEmails = async () => {
         auth: {
           user: 'bosmedicine@gmail.com', // Your email
           pass: 'odnnjfkptgtacubi' // Your app password (ensure it's secure!)
-        }
+        },
+        tls: {
+          minVersion: "TLSv1.2",
+        },
+
       });
 
       // Send reminder emails
       for (const row of results) {
-        const { reviewer_email, student_email, proposal_link, evaluation_form_link } = row;
+        const { review_id, reviewer_email, student_email, proposal_link } = row;
+        const evaluationFormLink = `http://localhost:3000/EvaluationForm?reviewId=${review_id}`;
 
         const mailOptions = {
           from: 'bosmedicine@gmail.com',
@@ -1829,7 +1878,7 @@ Please review the proposal using the following link:
 ${proposal_link}
 
 You can submit your evaluation using this form:
-${evaluation_form_link}
+${evaluationFormLink}
 
 Your timely feedback is highly appreciated.
 
