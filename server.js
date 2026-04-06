@@ -37,7 +37,7 @@ const salt = 10;
 
 
 app.use(cors({
-  origin: "http://localhost:3000",
+  origin: "http://172.18.2.39:3000",
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
@@ -50,10 +50,10 @@ app.use(cookieParser());
 
 // MySQL connection
 const db = mysql.createConnection({
-  host: 'localhost',
-  user: 'root',
-  password: '',
-  database: 'phd_db'
+  host: 'mysql-db',
+  user: 'sameera',
+  password: 'abcd@1234',
+  database: 'phddb'
 });
 
 
@@ -1699,13 +1699,13 @@ app.post('/submit-evaluation', (req, res) => {
         Number.isInteger(reviewId) && reviewId > 0 ? updateStatusSQL : fallbackUpdateStatusSQL,
         updateStatusParams,
         (updateErr, updateResult) => {
-        if (updateErr) {
-          console.error('Error updating proposal_reviews status:', updateErr);
-          return res.status(500).json({ Error: 'Evaluation saved, but error updating review status.' });
-        }
+          if (updateErr) {
+            console.error('Error updating proposal_reviews status:', updateErr);
+            return res.status(500).json({ Error: 'Evaluation saved, but error updating review status.' });
+          }
 
-        console.log('Proposal review status and feedback link updated successfully.');
-      });
+          console.log('Proposal review status and feedback link updated successfully.');
+        });
 
 
       // Send emails
